@@ -21,6 +21,7 @@ package org.apache.maven.plugin.failsafe;
 import java.io.File;
 import java.io.IOException;
 import java.util.Collection;
+import java.util.Map;
 
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.AbstractMojo;
@@ -226,6 +227,13 @@ public class VerifyMojo extends AbstractMojo implements SurefireReportParameters
             return false;
         }
 
+        failIfWrittenSummaryIsMissing(summaryFile);
+        if (summaryFiles != null) {
+            for (File summaryFile : summaryFiles) {
+                failIfWrittenSummaryIsMissing(summaryFile);
+            }
+        }
+
         if (!getTestClassesDirectory().exists()) {
             if (getFailIfNoTests()) {
                 throw new MojoFailureException("No tests to run!");
@@ -242,6 +250,18 @@ public class VerifyMojo extends AbstractMojo implements SurefireReportParameters
         }
 
         return true;
+    }
+
+    // The integration-test goal of this project recorded that it wrote the file, so a missing file is not "no tests".
+    private void failIfWrittenSummaryIsMissing(File summaryFile) throws MojoFailureException {
+        Map<?, ?> pluginContext = getPluginContext();
+        if (summaryFile != null
+                && pluginContext != null
+                && pluginContext.containsKey(IntegrationTestMojo.summaryWrittenKey(summaryFile))
+                && !summaryFile.isFile()) {
+            throw new MojoFailureException("The " + getPluginName() + " summary file " + summaryFile
+                    + " was written by the integration-test goal in this build but is missing now.");
+        }
     }
 
     protected String getPluginName() {

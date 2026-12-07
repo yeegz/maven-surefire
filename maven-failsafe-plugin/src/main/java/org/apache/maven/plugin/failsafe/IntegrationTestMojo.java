@@ -53,6 +53,8 @@ public class IntegrationTestMojo extends AbstractSurefireMojo {
 
     private static final String FAILSAFE_IN_PROGRESS_CONTEXT_KEY = "failsafe-in-progress";
 
+    private static final String FAILSAFE_SUMMARY_WRITTEN_CONTEXT_KEY = "failsafe-summary-written";
+
     /**
      * The path representing project <em>JAR</em> file, if exists; Otherwise the directory containing generated
      * classes of the project being tested. This will be included after the test classes in the test classpath.
@@ -635,6 +637,8 @@ public class IntegrationTestMojo extends AbstractSurefireMojo {
             boolean inProgress = getPluginContext().containsKey(inProgressKey);
             if (!summary.isNoTestsRun()) {
                 writeSummary(summary, summaryFile, inProgress);
+                // lets the verify goal tell a missing summary from a run without tests
+                getPluginContext().put(summaryWrittenKey(summaryFile), Boolean.TRUE);
             } else if (!inProgress && isFromAnEarlierBuild(summaryFile)) {
                 // nothing ran: drop the previous build's summary, but don't create an empty one (SUREFIRE-2124)
                 Files.deleteIfExists(summaryFile.toPath());
@@ -643,6 +647,10 @@ public class IntegrationTestMojo extends AbstractSurefireMojo {
         } catch (Exception e) {
             throw new MojoExecutionException(e.getMessage(), e);
         }
+    }
+
+    static String summaryWrittenKey(File summaryFile) {
+        return FAILSAFE_SUMMARY_WRITTEN_CONTEXT_KEY + ":" + toAbsoluteCanonical(summaryFile);
     }
 
     // Another module can share the summary file and has its own plugin context, so check the file date too.

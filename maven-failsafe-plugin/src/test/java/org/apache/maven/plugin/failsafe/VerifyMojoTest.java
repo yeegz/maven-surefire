@@ -23,16 +23,21 @@ import java.io.UnsupportedEncodingException;
 import java.lang.reflect.Field;
 import java.net.URL;
 import java.net.URLDecoder;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.apache.maven.execution.MavenExecutionRequest;
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.surefire.api.suite.RunResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.Logger;
 
+import static org.apache.maven.surefire.api.suite.RunResult.noTestsRun;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -122,6 +127,58 @@ class VerifyMojoTest {
                 new File(tempFolder, "missing-summary.xml"));
 
         assertThatCode(mojo::execute).doesNotThrowAnyException();
+    }
+
+    @Test
+    void executeFailsWhenTheSummaryWrittenInThisBuildIsMissing() throws Exception {
+        setupExecuteMocks();
+        File summary = new File(tempFolder, "failsafe-summary.xml");
+        Map<Object, Object> pluginContext = new HashMap<>();
+        runIntegrationTest(pluginContext, summary, new RunResult(1, 0, 1, 0));
+        assertThat(summary.delete()).isTrue();
+        mojo.setPluginContext(pluginContext);
+        mojo.setSummaryFile(summary);
+
+        assertThatCode(mojo::execute)
+                .isExactlyInstanceOf(MojoFailureException.class)
+                .hasMessageContaining(summary.getPath());
+    }
+
+    @Test
+    void executeFailsWhenAnAdditionalSummaryWrittenInThisBuildIsMissing() throws Exception {
+        setupExecuteMocks();
+        File summary = new File(tempFolder, "failsafe-summary-other.xml");
+        Map<Object, Object> pluginContext = new HashMap<>();
+        runIntegrationTest(pluginContext, summary, new RunResult(1, 0, 1, 0));
+        assertThat(summary.delete()).isTrue();
+        mojo.setPluginContext(pluginContext);
+        mojo.setSummaryFile(new File(getTestBaseDir(), "failsafe-summary-success.xml"));
+        setSummaryFiles(summary);
+
+        assertThatCode(mojo::execute)
+                .isExactlyInstanceOf(MojoFailureException.class)
+                .hasMessageContaining(summary.getPath());
+    }
+
+    @Test
+    void executePassesWhenIntegrationTestRanNoTests() throws Exception {
+        setupExecuteMocks();
+        File summary = new File(tempFolder, "failsafe-summary.xml");
+        Map<Object, Object> pluginContext = new HashMap<>();
+        runIntegrationTest(pluginContext, summary, noTestsRun());
+        assertThat(summary).doesNotExist();
+        mojo.setPluginContext(pluginContext);
+        mojo.setSummaryFile(summary);
+
+        assertThatCode(mojo::execute).doesNotThrowAnyException();
+    }
+
+    private static void runIntegrationTest(Map<Object, Object> pluginContext, File summary, RunResult result)
+            throws Exception {
+        IntegrationTestMojo integrationTest = new IntegrationTestMojo();
+        integrationTest.setPluginContext(pluginContext);
+        integrationTest.setSummaryFile(summary);
+        integrationTest.handleSummary(result, null);
     }
 
     private void setSummaryFiles(File... summaryFiles) throws ReflectiveOperationException {
